@@ -121,9 +121,10 @@ Dependabot 与 Renovate 二选一，同时开会重复提 PR。
 - [x] 确认 `./scripts/check-fast.sh` 通过
 - [x] 确认 `python tests/verify.py` 通过
 - [x] 确认 `scripts/check-fast.sh` 与 `.githooks/pre-commit` 索引模式为 `100755`
-- [ ] GitHub：启用 Actions、收紧 Workflow permissions
-- [ ] GitHub：为 `main` 开启分支保护 + required status checks
-- [ ] GitHub：开启 Dependabot 漏洞告警与自动修复
+- [x] GitHub：启用 Actions、收紧 Workflow permissions
+- [x] GitHub：为 `main` 开启分支保护 + required status checks（`test`、`Changelog gate`）
+- [x] GitHub：开启 Dependabot 漏洞告警与自动修复
+- [x] GitHub：默认分支由 `master` 改名为 `main`；Secret protection 与 push protection 原已开启
 
 ## 8. 常见问题
 
