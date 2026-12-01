@@ -191,7 +191,7 @@ def _pes(pts: int, stream_id: int, data: bytes) -> bytes:
 
 def _filler(group: str, index: int, stream: str, k: int, n: int) -> bytes:
     """确定性伪随机载荷：以 (group,index,stream,k) 为种子反复 sha256 展开。
-    同样输入永远得到同样字节，便于 verify.py 逐字节复算。
+    同样输入永远得到同样字节，便于 tests/verify.py 逐字节复算。
     """
     out = bytearray()
     h = hashlib.sha256(f"{group}|{index}|{stream}|{k}".encode()).digest()

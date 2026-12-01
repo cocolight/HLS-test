@@ -1,7 +1,7 @@
 # HLS test source
 
 A self-contained HLS origin server that reproduces the awkward parts of the
-protocol on purpose: 47 scenarios covering encryption, key delivery, access
+protocol on purpose: 48 scenarios covering encryption, key delivery, access
 control, source defects, container formats and HTTP resume behaviour.
 
 It exists to test **client/downloader logic**, not playback. Every scenario has
@@ -10,7 +10,7 @@ at it and its handling of each failure mode verified.
 
 - Zero dependencies — Python 3.10+ standard library only
 - No network access, no external media files
-- `verify.py` asserts all 552 observable behaviours against a self-hosted instance
+- `tests/verify.py` asserts all 566 observable behaviours against a self-hosted instance
 
 中文文档：[README.zh-CN.md](README.zh-CN.md)
 
@@ -18,8 +18,8 @@ at it and its handling of each failure mode verified.
 
 ```bash
 python server.py                 # http://127.0.0.1:8080/
-python verify.py                 # run the full matrix (self-hosts a server)
-python verify.py --base http://127.0.0.1:8080   # ...or test a running one
+python tests/verify.py                 # run the full matrix (self-hosts a server)
+python tests/verify.py --base http://127.0.0.1:8080   # ...or test a running one
 ```
 
 Open `http://127.0.0.1:8080/` for the scenario index, or
@@ -58,6 +58,7 @@ side effects**.
 | Delivery | Live sliding window (6 x 6s) | `/hls/live/playlist.m3u8` | No `ENDLIST`; `MEDIA-SEQUENCE` advances; PDT included. |
 | Delivery | Event playlist -> becomes VOD | `/hls/live/event.m3u8` | Window grows to 12 segments, then appends `ENDLIST`. |
 | Access control | Referer / UA / Cookie checks | `/hls/guard/playlist.m3u8?auth=all` | `?auth=referer\|ua\|cookie\|all`; wrong or missing header -> 403. |
+| Access control | Multivariant master with header checks | `/hls/guard-master/master.m3u8` | 360p/720p master; every variant's segment URL carries `?auth=all` and needs the guard headers (403 otherwise). |
 | Access control | Signed segment URLs with expiry | `/hls/sign/playlist.m3u8?ttl=60` | HMAC-signed `?exp&s`; 403 after TTL (default 60s, min 5). |
 | Access control | Session required | `/hls/session/playlist.m3u8` | `GET /hls/session/start` first; segments need `Cookie HLSSESS=` or `?session=` (401 otherwise). |
 | Access control | Rate limited | `/hls/ratelimit/playlist.m3u8?n=5` | More than `?n` segment fetches per 30s -> 429 + `Retry-After`. |
@@ -155,33 +156,33 @@ deleted and the UI reports the count and the first reason instead of a bare
 
 ## Verification
 
-`verify.py` starts a server on an ephemeral port and checks the observable
+`tests/verify.py` starts a server on an ephemeral port and checks the observable
 behaviour of every scenario — status codes, decryptability of AES segments,
 PTS timelines, Range semantics, TS sync alignment, fMP4 box structure,
 malformed-playlist shapes, bandwidth throttling, and the side-effect-free
 `/preview/{id}` endpoint:
 
 ```
-checks: 552   passed: 552   failed: 0
+checks: 566   passed: 566   failed: 0
 ```
 
 `--fast` skips the live-window timing checks (the only ones that sleep) and
-reports 550 checks.
+reports 564 checks.
 
 ## Layout
 
 ```
-server.py          entry point (argparse, starts the HTTP server)
-verify.py          full-matrix verification harness
-docs/DEVELOPING.md      architecture, how to add a scenario, pitfalls
-docs/DEVELOPING.zh-CN.md  same, in Chinese
-hls_test/app.py    routing, scenario handlers, catalog, index page
-hls_test/playlists.py   m3u8 generation (one function per scenario)
-hls_test/media.py       MPEG-TS muxer + fMP4 box builder
-hls_test/crypto.py      pure-Python AES-128-CBC (self-tested at import)
-hls_test/keys.py        key derivation + HMAC signing
-hls_test/state.py       sessions, one-time tokens, rate limits, bans
-hls_test/i18n.py        page text + id-keyed Chinese translations
+server.py                  entry point (argparse, starts the HTTP server)
+tests/verify.py            full-matrix verification harness
+.agents/developing.md      architecture, how to add a scenario, pitfalls
+.agents/developing.zh-CN.md  same, in Chinese
+hls_test/app.py            routing, scenario handlers, catalog, index page
+hls_test/playlists.py     m3u8 generation (one function per scenario)
+hls_test/media.py         MPEG-TS muxer + fMP4 box builder
+hls_test/crypto.py        pure-Python AES-128-CBC (self-tested at import)
+hls_test/keys.py          key derivation + HMAC signing
+hls_test/state.py         sessions, one-time tokens, rate limits, bans
+hls_test/i18n.py          page text + id-keyed Chinese translations
 ```
 
 ## Switching the page language
@@ -200,8 +201,9 @@ Priority: `?lang=` > `Accept-Language` > English.
 
 ## Contributing
 
-See [docs/DEVELOPING.md](docs/DEVELOPING.md) for the architecture, the step-by-step
+See [.agents/developing.md](.agents/developing.md) for the architecture, the step-by-step
 recipe for adding a scenario, and the list of pitfalls to avoid.
+Engineering rules and local checks are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

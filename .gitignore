@@ -7,3 +7,25 @@ tools/ffmpeg/
 # user-provided sample video (only the README is tracked)
 tools/sample/*
 !tools/sample/README.md
+
+# 虚拟环境 / 缓存
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# 临时 / 日志
+*.tmp
+*.log
+
+# 编辑器 / OS
+.DS_Store
+.idea/
+.vscode/
+
+# 密钥（绝不提交）
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+!*.env.example

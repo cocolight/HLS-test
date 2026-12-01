@@ -8,7 +8,7 @@ HLS 测试服务器的 HTTP 路由与场景处理器。
 - 页面文案与中英映射在 :mod:`hls_test.i18n`
 
 每个场景通常对应 2–3 个 handler：播放列表、可选密钥、分片。
-新增场景的完整流程见 docs/DEVELOPING.zh-CN.md（中文）或 docs/DEVELOPING.md（英文）。
+新增场景的完整流程见 .agents/developing.zh-CN.md（中文）或 .agents/developing.md（英文）。
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ BIN = "application/octet-stream"
 
 MEDIA: media.MediaProvider = media.MediaProvider()
 
-QUIET = False   # 置 True 可关闭逐请求的访问日志（verify.py 会打开）
+QUIET = False   # 置 True 可关闭逐请求的访问日志（tests/verify.py 会打开）
 
 
 def init_media(cache_dir: str | None = None,
@@ -119,7 +119,7 @@ def big_file(name: str, builder) -> bytes:
 # 对应的中文文案统一维护在 i18n.ZH_SCENARIOS（键 = 本行的 id），不要在 CATALOG 里写中文。
 #
 # 每个场景同时在 README / README.zh-CN.md 的场景表里有一行；新增场景时三处
-# 都要补（见 docs/DEVELOPING.zh-CN.md「新增一个场景（7 步流程）」）。
+# 都要补（见 .agents/developing.zh-CN.md「新增一个场景（7 步流程）」）。
 
 CATALOG = [
     # id, category, user's original item no, title, path, expectation
@@ -189,6 +189,12 @@ CATALOG = [
      "/hls/guard/playlist.m3u8?auth=all",
      f"?auth=referer|ua|cookie|all. Values: Referer '{REFERER}', "
      f"User-Agent prefix '{UA_PREFIX}', Cookie '{COOKIE_VALUE}'."),
+    ("guard-master", "Access control", "7",
+     "Multivariant master with Referer / UA / Cookie checks",
+     "/hls/guard-master/master.m3u8",
+     "360p/720p master; every variant's segment URL carries ?auth=all and "
+     f"requires Referer '{REFERER}', User-Agent prefix '{UA_PREFIX}' and "
+     f"Cookie '{COOKIE_VALUE}' (403 otherwise)."),
     ("sign", "Access control", "8", "Signed segment URLs with expiry",
      "/hls/sign/playlist.m3u8?ttl=60",
      "HMAC-signed ?exp&s params; 403 after TTL (default 60s, min 5)."),
@@ -864,6 +870,10 @@ def _pv_broken(base: str) -> str:
     return playlists.broken(base)
 
 
+def _pv_guard_master(base: str) -> str:
+    return playlists.guard_master(base)
+
+
 # 场景 id -> 无副作用的生成器。未登记的 id 一律走静态说明分支。
 PREVIEWABLE = {
     "vod": _pv_vod,
@@ -893,6 +903,7 @@ PREVIEWABLE = {
     "broken-enc": _pv_broken,
     "byterange": _pv_paths_media,
     "malformed": lambda base: playlists.malformed("crlf").decode(),
+    "guard-master": _pv_guard_master,
     "throttle": _pv_vod,
 }
 
@@ -1279,6 +1290,20 @@ def h_guard_seg(req: Req, i: str) -> Resp:
     if auth in ("cookie", "all") and COOKIE_VALUE not in req.header("Cookie"):
         raise Fail(403, '{"error": "missing cookie"}\n', "application/json")
     return ts(MEDIA.segment("guard", int(i)))
+
+
+def h_guard_master(req: Req) -> Resp:
+    return m3u8(playlists.guard_master(req.base, req.q("auth", "all")))
+
+
+def h_guard_master_variant(req: Req, _res: str) -> Resp:
+    return m3u8(playlists.guard_master(req.base, req.q("auth", "all"),
+                                      variant=_res))
+
+
+def h_guard_master_seg(req: Req, i: str) -> Resp:
+    """分片鉴权与单码率 guard 完全一致，只换 URL 路径（复用同一 handler）。"""
+    return h_guard_seg(req, i)
 
 
 # --- 8. signed URLs ---- HMAC 签名的分片 URL + 时效 --------------------------
@@ -2127,6 +2152,10 @@ _r("GET", r"^/hls/key-rotation/seg/(\d+)\.ts$", h_key_rotation_seg)
 # 7
 _r("GET", r"^/hls/guard/playlist\.m3u8$", h_guard)
 _r("GET", r"^/hls/guard/seg/(\d+)\.ts$", h_guard_seg)
+# 7 + multivariant
+_r("GET", r"^/hls/guard-master/master\.m3u8$", h_guard_master)
+_r("GET", r"^/hls/guard-master/(360p|720p)\.m3u8$", h_guard_master_variant)
+_r("GET", r"^/hls/guard-master/seg/(\d+)\.ts$", h_guard_master_seg)
 # 8
 _r("GET", r"^/hls/sign/playlist\.m3u8$", h_sign)
 _r("GET", r"^/hls/sign/seg/(\d+)\.ts$", h_sign_seg)

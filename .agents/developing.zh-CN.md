@@ -1,6 +1,6 @@
 # 开发指南
 
-[English](DEVELOPING.md) | **中文**
+[English](developing.md) | **中文**
 
 本文说明 HLS 测试服务器的结构以及如何扩展它，面向"想读代码、加场景、改 bug"的人，
 目标是让你不必先把整个仓库逆向一遍就能上手。
@@ -67,7 +67,7 @@ handler 向 builder 要文本、向 provider 要字节、向 state 对象要可�
 | 模块 | 行数 | 职责 |
 | --- | --- | --- |
 | `server.py` | ~67 | 命令行入口。解析 `--host/--port/--cache-dir/--ffmpeg/--sample`，调用 `app.init_media()`，启动服务。 |
-| `verify.py` | ~1710 | 全矩阵测试脚本。自建服务器，跑遍所有场景，断言可观测行为。 |
+| `tests/verify.py` | ~1710 | 全矩阵测试脚本。自建服务器，跑遍所有场景，断言可观测行为。 |
 | `hls_test/app.py` | ~2040 | 路由表、各场景 handler、`CATALOG`、索引页、`/preview` 响应预览端点、HTTP `Handler`、Range 模拟、进程内缓存。 |
 | `hls_test/playlists.py` | ~950 | 纯 m3u8 构造器——每种场景形态一个函数。 |
 | `hls_test/media.py` | ~1010 | MPEG-TS 复用器（PAT/PMT/PES/CRC32）+ fMP4/ISOBMFF box 构造 + ffmpeg/样例路径解析 + 真实内容缓存与清理。 |
@@ -180,7 +180,7 @@ python -c "from hls_test import app, i18n; print(i18n.missing_ids([s[0] for s in
 在 `README.md`（英文）和 `README.zh-CN.md`（中文）的场景表里**各加一行**，
 并同步更新计数（场景数 / 断言数）。
 
-### 第 7 步 —— 在 `verify.py` 里加断言
+### 第 7 步 —— 在 `tests/verify.py` 里加断言
 
 写一个 `check_my_scenario(c: Client)` 函数，然后从 `main()` 里调用它。
 断言**可观测行为**（状态码、能否解密、PID、PTS、字节区间），而不是内部实现细节。
@@ -196,7 +196,7 @@ def check_my_scenario(c: Client) -> None:
 然后跑矩阵：
 
 ```bash
-python verify.py --fast
+python tests/verify.py --fast
 ```
 
 > **别忘了登记预览。** 新场景必须出现在 `app.PREVIEWABLE`（无状态 → 直接调 builder）
@@ -249,7 +249,7 @@ python verify.py --fast
 1. 把语言码加进 `LANGS`，给 `LANG_NAMES` 加个名字。
 2. 给 `CATEGORIES` 和 `UI` 各加一份字典。
 3. 加一份翻译好的场景映射。
-4. 跑覆盖校验（`missing_ids()`），再跑 `verify.py --fast`（catalog 分组会断言
+4. 跑覆盖校验（`missing_ids()`），再跑 `tests/verify.py --fast`（catalog 分组会断言
    i18n 覆盖情况与每种语言的页面渲染）。
 
 未知键永远回退英文 —— 翻译缺失绝不会导致 404 或断言失败，最坏情况只是本该显示
@@ -259,7 +259,7 @@ python verify.py --fast
 
 ## 7. 验证框架
 
-`verify.py` 在随机端口上自建一个服务器（或用 `--base` 指向已有实例），然后按固定
+`tests/verify.py` 在随机端口上自建一个服务器（或用 `--base` 指向已有实例），然后按固定
 顺序执行 `check_*` 函数。基础原语：
 
 | 辅助函数 | 用途 |
@@ -277,9 +277,9 @@ python verify.py --fast
 运行方式：
 
 ```bash
-python verify.py                 # 完整矩阵（含直播滑窗计时检查）
-python verify.py --fast          # 跳过唯一需要 sleep 的检查
-python verify.py --base http://127.0.0.1:8080   # 测一个已在运行的实例
+python tests/verify.py                 # 完整矩阵（含直播滑窗计时检查）
+python tests/verify.py --fast          # 跳过唯一需要 sleep 的检查
+python tests/verify.py --base http://127.0.0.1:8080   # 测一个已在运行的实例
 ```
 
 **设计原则：** 只断言下载器能观测到的东西。不要断言私有属性或那些一次合理重构
@@ -441,7 +441,7 @@ real 模式的内容来源可以换成**用户自己的视频**。`media._resolv
   有状态场景（`onetime` / `ratelimit` / `ban` / `captcha` / `session` / `sign` …）
   走这个分支，`body` 为空、`status` 为 `null`，只回 `note` 与 `expect`。
 
-`verify.py` 的 `check_preview()` 用三条断言守住这个契约：
+`tests/verify.py` 的 `check_preview()` 用三条断言守住这个契约：
 
 1. 无状态场景 → 200，且 `body` 以 `#EXTM3U` 开头；
 2. 有状态场景 → 带 `note`、`body` 为空，且**连续两次调用字节完全一致**（证明没改状态）；
@@ -498,10 +498,10 @@ python server.py --ffmpeg C:/Dependency/ffmpeg/bin
 python server.py --sample /path/to/clip.mkv
 
 # 语法检查全部模块
-python -c "import py_compile,glob; [py_compile.compile(f,doraise=True) for f in glob.glob('hls_test/*.py')+['server.py','verify.py']]; print('OK')"
+python -c "import py_compile,glob; [py_compile.compile(f,doraise=True) for f in glob.glob('hls_test/*.py')+['server.py','tests/verify.py']]; print('OK')"
 
 # 跑验证矩阵
-python verify.py --fast
+python tests/verify.py --fast
 
 # 体检：路由数与场景数
 python -c "from hls_test import app; print(len(app.ROUTES), len(app.CATALOG))"
