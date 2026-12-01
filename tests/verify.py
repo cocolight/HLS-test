@@ -11,9 +11,9 @@ decryptability, PTS timelines, Range semantics, ...).
 而不是断言内部实现细节。
 
 Usage / 用法:
-    python verify.py                        # self-hosted on a random port
-    python verify.py --base http://127.0.0.1:8080
-    python verify.py --fast                 # skip the live-window timing checks
+    python tests/verify.py                        # self-hosted on a random port
+    python tests/verify.py --base http://127.0.0.1:8080
+    python tests/verify.py --fast                 # skip the live-window timing checks
 
 Exit code is non-zero if any check fails. / 有任一断言失败则退出码非 0。
 """
@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-sys.path.insert(0, ".")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from hls_test import app, crypto, keys, media, playlists  # noqa: E402
 
@@ -1509,6 +1509,42 @@ def check_access(c: Client) -> None:
           c.get("/hls/session/seg/0.ts?session=" + "0" * 32)[0], 401)
 
 
+# 7b. 多码率 + 分片鉴权：手选变体后，request 补丁仍须作用到分片。
+def check_guard_master(c: Client) -> None:
+    group("7b. guard master (multivariant + header checks)")
+    st, _, body = c.get("/hls/guard-master/master.m3u8")
+    check("master status", st, 200)
+    lines = playlist_lines(body.decode())
+    variants = [l for l in lines if ".m3u8" in l and not l.startswith("#")]
+    ok("master has two variants", len(variants) == 2, str(variants))
+    ok("720p variant present", any("720p.m3u8" in v for v in variants),
+       str(variants))
+    ok("variant URIs carry the auth mode",
+       all("?auth=all" in v for v in variants), str(variants))
+
+    headers = {"Referer": app.REFERER,
+               "User-Agent": app.UA_PREFIX + " test",
+               "Cookie": app.COOKIE_VALUE}
+    for variant in ("360p", "720p"):
+        st, _, body = c.get(f"/hls/guard-master/{variant}.m3u8?auth=all")
+        check(f"{variant} playlist status", st, 200)
+        segs = [l for l in playlist_lines(body.decode())
+                if l.startswith("seg/")]
+        ok(f"{variant} segment URLs carry auth",
+           bool(segs) and all("?auth=all" in s for s in segs), str(segs[:2]))
+        # 失败时也继续取分片，便于一次看到完整结果。
+        seg = segs[0] if segs else "seg/0.ts?auth=all"
+        st, _, segbody = c.get("/hls/guard-master/" + seg)
+        check(f"{variant} segment without headers -> 403", st, 403)
+        st, _, segbody = c.get("/hls/guard-master/" + seg, headers=headers)
+        check(f"{variant} segment with headers -> 200", st, 200)
+        ok(f"{variant} segment is valid TS", ts_sync(segbody),
+           f"{len(segbody)} bytes")
+
+    # 注意：这里只验证源站素材是否就位。插件"手选变体后 request 补丁是否
+    # 仍作用到分片"仍需在真实下载器/插件侧另行验证，不能由本组断言代替。
+
+
 # 9. 限流 / 限速 / 封禁 / 验证码。
 def check_protection(c: Client) -> None:
     group("9. rate limit / throttle / IP ban / captcha")
@@ -1965,6 +2001,7 @@ def main() -> int:
         check_ads(client)
         check_resume_triple(client)
         check_access(client)
+        check_guard_master(client)
         check_protection(client)
         check_source_defects(client)
         check_containers(client)

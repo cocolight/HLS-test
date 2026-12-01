@@ -157,8 +157,8 @@ def _decrypt_block(block: bytes, w: list[list[int]]) -> bytes:
 
 def aes128_cbc_decrypt(key: bytes, iv: bytes, data: bytes,
                        unpad: bool = True) -> bytes:
-    """Inverse of aes128_cbc_encrypt; verify.py uses it to check segments.
-    aes128_cbc_encrypt 的逆运算；verify.py 用它校验分片是否可解密。
+    """Inverse of aes128_cbc_encrypt; tests/verify.py uses it to check segments.
+    aes128_cbc_encrypt 的逆运算；tests/verify.py 用它校验分片是否可解密。
 
     unpad=False 时不做 PKCS7 去填充，用于检查"合并后整体解密"这类错误用法。
     """

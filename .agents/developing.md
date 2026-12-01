@@ -1,13 +1,13 @@
 # Developing / 开发指南
 
-**English** | [中文](DEVELOPING.zh-CN.md)
+**English** | [中文](developing.zh-CN.md)
 
 This document explains how the HLS test server is put together and how to extend
 it. It is aimed at someone who wants to **read the code, add a scenario, or fix a
 bug** without reverse-engineering the whole repository first.
 
 本文说明 HLS 测试服务器的结构与扩展方式，面向"想读代码 / 加场景 / 改 bug"的人，
-目标是让你不必先把整个仓库逆向一遍。**中文完整版见 [DEVELOPING.zh-CN.md](DEVELOPING.zh-CN.md)。**
+目标是让你不必先把整个仓库逆向一遍。**中文完整版见 [developing.zh-CN.md](developing.zh-CN.md)。**
 
 - [1. Architecture at a glance](#1-architecture-at-a-glance)
 - [2. Module responsibilities](#2-module-responsibilities)
@@ -71,7 +71,7 @@ Key invariants:
 | Module | Lines | Responsibility |
 | --- | --- | --- |
 | `server.py` | ~67 | CLI entry point. Parses `--host/--port/--cache-dir/--ffmpeg`, calls `app.init_media()`, runs the server. |
-| `verify.py` | ~1710 | Full-matrix test harness. Self-hosts a server, drives every scenario, asserts observable behaviour. |
+| `tests/verify.py` | ~1710 | Full-matrix test harness. Self-hosts a server, drives every scenario, asserts observable behaviour. |
 | `hls_test/app.py` | ~2040 | Routing table, per-scenario handlers, `CATALOG`, index page, the `/preview` response-preview endpoint, HTTP `Handler`, Range emulation, in-process caches. |
 | `hls_test/playlists.py` | ~950 | Pure m3u8 builders — one function per scenario shape. |
 | `hls_test/media.py` | ~1010 | MPEG-TS muxer (PAT/PMT/PES/CRC32) + fMP4/ISOBMFF box builder + ffmpeg/sample path resolution + real-content cache and clearing. |
@@ -195,7 +195,7 @@ python -c "from hls_test import app, i18n; print(i18n.missing_ids([s[0] for s in
 Add one row to the scenario table in **both** `README.md` (English) and
 `README.zh-CN.md` (Chinese), and bump the counts (scenarios / assertions).
 
-### Step 7 — add assertions in `verify.py`
+### Step 7 — add assertions in `tests/verify.py`
 
 Write a `check_my_scenario(c: Client)` function, then call it from `main()`.
 Assert **observable behaviour** (status, decryptability, PIDs, PTS, byte ranges),
@@ -212,7 +212,7 @@ def check_my_scenario(c: Client) -> None:
 Then run the matrix:
 
 ```bash
-python verify.py --fast
+python tests/verify.py --fast
 ```
 
 > **Don't forget the preview registration.** The new scenario must appear in
@@ -268,7 +268,7 @@ Three dicts, one per concern:
 1. Add the code to `LANGS` and a name to `LANG_NAMES`.
 2. Add a dict to `CATEGORIES` and `UI`.
 3. Add a translated scenario map.
-4. Run the coverage check (`missing_ids()`), then `verify.py --fast` (the
+4. Run the coverage check (`missing_ids()`), then `tests/verify.py --fast` (the
    catalog group asserts i18n coverage and page rendering for each language).
 
 Unknown keys always fall back to English — a missing translation never causes a
@@ -278,7 +278,7 @@ Unknown keys always fall back to English — a missing translation never causes 
 
 ## 7. Verification harness
 
-`verify.py` self-hosts a server on an ephemeral port (or targets `--base`), then
+`tests/verify.py` self-hosts a server on an ephemeral port (or targets `--base`), then
 runs `check_*` functions in a fixed order. Primitives:
 
 | Helper | Purpose |
@@ -296,9 +296,9 @@ runs `check_*` functions in a fixed order. Primitives:
 Run modes:
 
 ```bash
-python verify.py                 # full matrix (includes live-window timing)
-python verify.py --fast          # skip the only sleeping checks
-python verify.py --base http://127.0.0.1:8080   # test a running instance
+python tests/verify.py                 # full matrix (includes live-window timing)
+python tests/verify.py --fast          # skip the only sleeping checks
+python tests/verify.py --base http://127.0.0.1:8080   # test a running instance
 ```
 
 **Design principle:** assert what a downloader can observe. Do not assert private
@@ -487,7 +487,7 @@ enforced with a whitelist:
   `ratelimit` / `ban` / `captcha` / `session` / `sign` …) take this branch:
   `body` is empty, `status` is `null`, only `note` and `expect` are returned.
 
-`verify.py`'s `check_preview()` guards the contract with three assertions:
+`tests/verify.py`'s `check_preview()` guards the contract with three assertions:
 
 1. stateless scenario → 200, and `body` starts with `#EXTM3U`;
 2. stateful scenario → carries a `note`, empty `body`, and **two consecutive
@@ -548,10 +548,10 @@ python server.py --ffmpeg C:/Dependency/ffmpeg/bin
 python server.py --sample /path/to/clip.mkv
 
 # syntax check everything
-python -c "import py_compile,glob; [py_compile.compile(f,doraise=True) for f in glob.glob('hls_test/*.py')+['server.py','verify.py']]; print('OK')"
+python -c "import py_compile,glob; [py_compile.compile(f,doraise=True) for f in glob.glob('hls_test/*.py')+['server.py','tests/verify.py']]; print('OK')"
 
 # run the matrix
-python verify.py --fast
+python tests/verify.py --fast
 
 # sanity: routes + catalog counts
 python -c "from hls_test import app; print(len(app.ROUTES), len(app.CATALOG))"

@@ -1,14 +1,14 @@
 # HLS 测试源
 
-一个自包含的 HLS 源站，**故意复现协议里那些麻烦的部分**：47 个场景，覆盖加密、  
+一个自包含的 HLS 源站，**故意复现协议里那些麻烦的部分**：48 个场景，覆盖加密、
 密钥分发、访问控制、源端缺陷、容器格式与 HTTP 断点续传行为。
 
-它的用途是测试**客户端/下载器的处理逻辑**，而不是播放。每个场景都有稳定的 URL  
+它的用途是测试**客户端/下载器的处理逻辑**，而不是播放。每个场景都有稳定的 URL
 和明确的预期行为，可以直接把下载器指过来，逐项验证它对各种异常的处理是否正确。
 
 - 零依赖 —— 只用 Python 3.10+ 标准库
 - 不联网，不需要任何外部媒体文件
-- `verify.py` 会自建实例，断言全部 552 项可观测行为
+- `tests/verify.py` 会自建实例，断言全部 566 项可观测行为
 
 English: [README.md](README.md)
 
@@ -16,8 +16,8 @@ English: [README.md](README.md)
 
 ```bash
 python server.py                 # http://127.0.0.1:8080/
-python verify.py                 # 跑完整验证矩阵（自带服务器）
-python verify.py --base http://127.0.0.1:8080   # 或测一个已在运行的实例
+python tests/verify.py                 # 跑完整验证矩阵（自带服务器）
+python tests/verify.py --base http://127.0.0.1:8080   # 或测一个已在运行的实例
 ```
 
 打开 `http://127.0.0.1:8080/` 看场景索引，`/scenarios.json` 是机器可读的目录。
@@ -54,6 +54,7 @@ python verify.py --base http://127.0.0.1:8080   # 或测一个已在运行的实
 | 分发     | 直播滑窗（6 × 6s）                      | `/hls/live/playlist.m3u8`                   | 无 `ENDLIST`；`MEDIA-SEQUENCE` 递增；含 PDT。                                                        |
 | 分发     | Event 列表 → 转为 VOD                 | `/hls/live/event.m3u8`                      | 窗口增长到 12 片后追加 `ENDLIST`。                                                                      |
 | 访问控制   | Referer / UA / Cookie 校验          | `/hls/guard/playlist.m3u8?auth=all`         | `?auth=referer\|ua\|cookie\|all`；缺失或错误 → 403。                                                 |
+| 访问控制   | 多码率 master + 请求头校验                | `/hls/guard-master/master.m3u8`             | master 含 360p/720p 两个变体；每个变体的分片 URL 都带 `?auth=all`，需 guard 的三个请求头，否则 403。                    |
 | 访问控制   | 签名 URL + 时效                       | `/hls/sign/playlist.m3u8?ttl=60`            | HMAC 签名的 `?exp&s`；超时 403（默认 60s，最小 5）。                                                        |
 | 访问控制   | 必须带 Session                       | `/hls/session/playlist.m3u8`                | 先 `GET /hls/session/start`；分片需 `Cookie HLSSESS=` 或 `?session=`，否则 401。                        |
 | 访问控制   | 限速                                | `/hls/ratelimit/playlist.m3u8?n=5`          | 30 秒内超过 `?n` 次分片请求 → 429 + `Retry-After`。                                                     |
@@ -95,14 +96,14 @@ python verify.py --base http://127.0.0.1:8080   # 或测一个已在运行的实
 
 ## 内容模式
 
-分片是程序化生成的**结构合法但不可解码**的 MPEG-TS（0x47 同步、PAT/PMT/PES、  
-PTS 可控）或 fMP4（box 链在文件末尾精确闭合）。这是有意为之：这些场景考的是  
+分片是程序化生成的**结构合法但不可解码**的 MPEG-TS（0x47 同步、PAT/PMT/PES、
+PTS 可控）或 fMP4（box 链在文件末尾精确闭合）。这是有意为之：这些场景考的是
 下载器逻辑，不是解码器。
 
-只要找得到 `ffmpeg`，服务器就会在首次使用时编码真实的 H.264/AAC 内容并缓存到  
+只要找得到 `ffmpeg`，服务器就会在首次使用时编码真实的 H.264/AAC 内容并缓存到
 `media_cache/`；删掉该目录即可重新生成。
 
-索引页**顶部有一块状态横幅**，明确告诉你是否找到了 ffmpeg；找到时还会显示实际使用的  
+索引页**顶部有一块状态横幅**，明确告诉你是否找到了 ffmpeg；找到时还会显示实际使用的
 路径。没找到时，横幅会列出所有查找位置和四种启用方式——不用再猜"有没有真实视频"。
 
 ffmpeg 按以下顺序查找（优先级由高到低）：
@@ -123,49 +124,49 @@ python server.py --ffmpeg C:/Dependency/ffmpeg/bin/ffmpeg.exe
 
 ### 样例视频
 
-除了内置测试图，你还可以用自己的视频驱动真实内容缓存。在 `tools/sample/` 里放  
-**一个**视频（按顺序取第一个存在的：`source.mp4`、`source.mkv`、`source.mov`、  
-`source.webm`、`source.ts`），然后在索引页点「**处理 / 重建**」——服务器会用  
-ffmpeg 把它转码进 `media_cache/real/`，所有真实模式场景就都提供你的内容了。  
+除了内置测试图，你还可以用自己的视频驱动真实内容缓存。在 `tools/sample/` 里放
+**一个**视频（按顺序取第一个存在的：`source.mp4`、`source.mkv`、`source.mov`、
+`source.webm`、`source.ts`），然后在索引页点「**处理 / 重建**」——服务器会用
+ffmpeg 把它转码进 `media_cache/real/`，所有真实模式场景就都提供你的内容了。
 删掉文件再重建即可回到内置测试图。
 
-可用 `--sample <路径>` 或 `$HLS_SAMPLE` 覆盖位置（文件或目录均可）。输出统一为  
-416x234 @ 25fps、关键帧对齐的 6 秒定长分片；样例没有音轨时会自动补静音轨，  
+可用 `--sample <路径>` 或 `$HLS_SAMPLE` 覆盖位置（文件或目录均可）。输出统一为
+416x234 @ 25fps、关键帧对齐的 6 秒定长分片；样例没有音轨时会自动补静音轨，
 纯音频场景不受影响。视频不入库——只有 `tools/sample/README.md` 会被跟踪。
 
 ### 缓存面板
 
-索引页顶部还会显示真实内容缓存大小与「**清理缓存**」按钮。清理是逐文件容错的：  
-某个文件删不掉时（被播放器占用，或被沙箱的删除护栏拦下），其余文件照删，界面会  
-如实显示已删数量与首个失败原因，而不是笼统的「失败」。端点为 `GET /cache.json`  
+索引页顶部还会显示真实内容缓存大小与「**清理缓存**」按钮。清理是逐文件容错的：
+某个文件删不掉时（被播放器占用，或被沙箱的删除护栏拦下），其余文件照删，界面会
+如实显示已删数量与首个失败原因，而不是笼统的「失败」。端点为 `GET /cache.json`
 （只读统计）与 `POST /cache/clear`（可加 `?regenerate=0` 只清不重建）。
 
 ## 验证
 
-`verify.py` 会在随机端口起一个服务器，逐项检查每个场景的可观测行为——状态码、  
-AES 分片可解密性、PTS 时间线、Range 语义、TS 同步对齐、fMP4 box 结构、  
+`tests/verify.py` 会在随机端口起一个服务器，逐项检查每个场景的可观测行为——状态码、
+AES 分片可解密性、PTS 时间线、Range 语义、TS 同步对齐、fMP4 box 结构、
 不规范列表的形态、带宽限流，以及无副作用的 `/preview/{id}` 预览端点：
 
 ```
-checks: 552   passed: 552   failed: 0
+checks: 566   passed: 566   failed: 0
 ```
 
-`--fast` 会跳过直播滑窗的计时检查（唯一需要 sleep 的部分），报告 550 项。
+`--fast` 会跳过直播滑窗的计时检查（唯一需要 sleep 的部分），报告 564 项。
 
 ## 目录结构
 
 ```
-server.py               入口（argparse，启动 HTTP 服务）
-verify.py               全矩阵验证脚本
-docs/DEVELOPING.md      架构说明、新增场景流程、踩坑清单（英文）
-docs/DEVELOPING.zh-CN.md  同上，中文版
-hls_test/app.py         路由、场景处理器、目录、索引页
-hls_test/playlists.py   m3u8 生成（每个场景一个函数）
-hls_test/media.py       MPEG-TS 复用器 + fMP4 box 构造
-hls_test/crypto.py      纯 Python AES-128-CBC（导入时自检）
-hls_test/keys.py        密钥派生 + HMAC 签名
-hls_test/state.py       session、一次性 token、限流、封禁
-hls_test/i18n.py        页面文案 + 按 id 索引的中文翻译
+server.py                    入口（argparse，启动 HTTP 服务）
+tests/verify.py              全矩阵验证脚本
+.agents/developing.md        架构说明、新增场景流程、踩坑清单（英文）
+.agents/developing.zh-CN.md  同上，中文版
+hls_test/app.py              路由、场景处理器、目录、索引页
+hls_test/playlists.py        m3u8 生成（每个场景一个函数）
+hls_test/media.py            MPEG-TS 复用器 + fMP4 box 构造
+hls_test/crypto.py           纯 Python AES-128-CBC（导入时自检）
+hls_test/keys.py             密钥派生 + HMAC 签名
+hls_test/state.py            session、一次性 token、限流、封禁
+hls_test/i18n.py             页面文案 + 按 id 索引的中文翻译
 ```
 
 ## 网页中英文切换
@@ -182,8 +183,9 @@ hls_test/i18n.py        页面文案 + 按 id 索引的中文翻译
 
 ## 参与开发
 
-架构分层、新增场景的分步流程与易错点，见 [docs/DEVELOPING.zh-CN.md](docs/DEVELOPING.zh-CN.md)（中文，推荐）。
-英文版见 [docs/DEVELOPING.md](docs/DEVELOPING.md)。
+架构分层、新增场景的分步流程与易错点，见 [.agents/developing.zh-CN.md](.agents/developing.zh-CN.md)（中文，推荐）。
+英文版见 [.agents/developing.md](.agents/developing.md)。
+工程规则与本地检查见 [AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 许可
 

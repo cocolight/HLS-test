@@ -221,6 +221,35 @@ def guard(base: str, auth: str = "all", n: int = N_SEG) -> str:
     return media_playlist(uris)
 
 
+def guard_master(base: str, auth: str = "all",
+                 variant: str | None = None) -> str:
+    """多码率 + 分片鉴权：master 与 360p/720p 变体共用一种 ?auth= 模式。
+
+    ``variant=None`` 产出 master（两个 EXT-X-STREAM-INF，变体 URI 也带
+    ``?auth=``，把鉴权模式透传给变体）；``variant`` 为 "360p"/"720p" 时
+    产出该变体的 media playlist，每个分片 URL 都是 ``seg/{i}.ts?auth=…``。
+    ``base`` 仅作接口约定，URI 全部用相对路径（相对 master 所在目录解析）。
+    """
+    if auth not in ("referer", "ua", "cookie", "all"):
+        auth = "all"
+    if variant is None:
+        lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:3",
+            '#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360,'
+            'CODECS="avc1.64001e,mp4a.40.2"',
+            f"360p.m3u8?auth={auth}",
+            '#EXT-X-STREAM-INF:BANDWIDTH=1400000,RESOLUTION=1280x720,'
+            'CODECS="avc1.64001f,mp4a.40.2"',
+            f"720p.m3u8?auth={auth}",
+        ]
+        return "\n".join(lines) + "\n"
+    if variant not in ("360p", "720p"):
+        raise ValueError(f"unknown guard-master variant: {variant}")
+    uris = [f"seg/{i}.ts?auth={auth}" for i in range(N_SEG)]
+    return media_playlist(uris)
+
+
 # ---------------------------------------------------------------------------
 # 8. signed URLs
 # ---------------------------------------------------------------------------
