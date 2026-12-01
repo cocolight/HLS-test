@@ -9,15 +9,14 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
 ### Added
 
+- 首个发布：48 个 HLS 场景与全矩阵断言（566 项）
 - 引入模板工程约束：AGENTS.md、.agents 工程文档、统一门禁、PR 模板与 CI 发版守卫
 
 ### Changed
 
 - verify.py 移至 tests/verify.py，开发文档移至 .agents/（理由：对齐模板目录边界）
 - README 与代码注释中的文档路径、测试命令同步更新
-
-### Fixed
-
--
