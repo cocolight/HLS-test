@@ -15,6 +15,7 @@
 - `hls_test/i18n.py` — 页面文案与中英映射
 - `.agents/` — 工程协作文档；`docs` — 使用者文档（当前为空，按需自建）
 - `scripts/` — 辅助脚本（含 `check-fast.sh`）；`.githooks/` — 本地门禁；`.github/workflows/` — CI
+- `tools/` — 可选手动工具：`frame_check.py` 用真实浏览器校验 frame 策略；`ffmpeg/`、`sample/` 放本地素材（仅 README 入库）
 
 ## 2. 分层与依赖方向
 
@@ -38,6 +39,7 @@
 ## 5. 依赖引入规则
 
 - 零依赖是项目约束。新增依赖前先确认标准库无法满足，并在 PR 说明理由。
+- `tools/` 下的可选手动工具可以用第三方依赖（如 `frame_check.py` 用 Playwright），前提是 `server.py`、`hls_test/`、`tests/verify.py` 与 CI 都不引用它；核心运行时与门禁保持零依赖（理由见 `adr/0003-browser-frame-check-as-optional-tool.md`）。
 - 每个直接依赖须在 [../THIRD-PARTY.md](../THIRD-PARTY.md) 登记许可证（SPDX）、用途、是否随分发。
 - 漏洞告警与版本升级的开关、响应约定见 [configuration.md](configuration.md) §5。
 

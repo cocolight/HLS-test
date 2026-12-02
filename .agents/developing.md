@@ -16,6 +16,7 @@ bug** without reverse-engineering the whole repository first.
 - [5. Where the parts of a URL come from](#5-where-the-parts-of-a-url-come-from)
 - [6. i18n: adding or changing UI text](#6-i18n-adding-or-changing-ui-text)
 - [7. Verification harness](#7-verification-harness)
+- [7.1 Browser frame check (optional)](#71-browser-frame-check-optional)
 - [8. Media generation internals](#8-media-generation-internals)
 - [9. ffmpeg path resolution (real mode)](#9-ffmpeg-path-resolution-real-mode)
 - [9.1 Sample video (--sample / tools/sample/)](#91-sample-video---sample--toolssample)
@@ -303,6 +304,28 @@ python tests/verify.py --base http://127.0.0.1:8080   # test a running instance
 
 **Design principle:** assert what a downloader can observe. Do not assert private
 attributes or exact byte offsets that a refactor could legitimately change.
+
+### 7.1 Browser frame check (optional)
+
+`tools/frame_check.py` answers what response headers cannot: whether
+`X-Frame-Options` / `frame-ancestors` actually stop the document from loading,
+and whether `<meta name="referrer">` really changes the child's `Referer`.
+
+It starts its own instance and loads `/embed` in an iframe of a page on the other
+host (`localhost` parent, `127.0.0.1` child — cross-origin on one server). A case
+counts as loaded only when the child page's own `fetch` reaches the network; a
+blocked frame must also log the browser's refusal.
+
+```bash
+python tools/frame_check.py                    # bundled Chromium
+python tools/frame_check.py --channel msedge   # system Edge
+python tools/frame_check.py --headed --slow 2  # watch it run
+```
+
+It is **not** in `scripts/check-fast.sh` or CI, and not a DoD item — the core
+harness stays zero-dependency pure HTTP. Rationale and the measured matrix are in
+`adr/0003-browser-frame-check-as-optional-tool.md`. Needs Playwright and a
+browser: `pip install playwright && python -m playwright install chromium`.
 
 ---
 
