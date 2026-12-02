@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 iframe 嵌入场景：`/embed` 的 frame 与 referrer 策略、`/embed/echo` 头回显、`/hls/embed` 的 Referer 三档比对
+- 新增可选浏览器校验工具 `tools/frame_check.py` 与 ADR-0003（Playwright 驱动，不进 CI）
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

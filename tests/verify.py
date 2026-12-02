@@ -1545,6 +1545,106 @@ def check_guard_master(c: Client) -> None:
     # 仍作用到分片"仍需在真实下载器/插件侧另行验证，不能由本组断言代替。
 
 
+# 7c/7d. iframe 嵌入策略与 Referer 比对模式。
+def check_embed(c: Client) -> None:
+    group("7c. iframe embed policy (/embed)")
+    st, h, body = c.get("/embed")
+    check("embed page status", st, 200)
+    ok("embed page is html", "text/html" in (h.get("Content-Type") or ""))
+    # 默认不带任何 frame 限制头：任何站点都能嵌。这个缺陷面本身也要断言。
+    ok("no frame header by default",
+       h.get("X-Frame-Options") is None
+       and h.get("Content-Security-Policy") is None,
+       f"{h.get('X-Frame-Options')} / {h.get('Content-Security-Policy')}")
+    ok("page declares the default referrer policy",
+       '<meta name="referrer" content="strict-origin-when-cross-origin">'
+       in body.decode(), body.decode()[:80])
+
+    for path, (name, want) in {
+        "/embed?frame=deny": ("X-Frame-Options", "DENY"),
+        "/embed?frame=sameorigin": ("X-Frame-Options", "SAMEORIGIN"),
+    }.items():
+        st, h, _ = c.get(path)
+        check(f"{path} status", st, 200)
+        check(f"{path} header", h.get(name), want)
+
+    st, h, _ = c.get("/embed?frame=csp-self")
+    ok("csp-self -> frame-ancestors 'self'",
+       "frame-ancestors 'self'" in (h.get("Content-Security-Policy") or ""),
+       str(h.get("Content-Security-Policy")))
+    st, h, _ = c.get("/embed?frame=csp-allow&allow=https://portal.example.com")
+    ok("csp-allow -> frame-ancestors <origin>",
+       "frame-ancestors https://portal.example.com"
+       in (h.get("Content-Security-Policy") or ""),
+       str(h.get("Content-Security-Policy")))
+    # 本服务自身是 http，白名单必须能写 http 源，否则本地没法用。
+    st, h, _ = c.get("/embed?frame=csp-allow&allow=http://localhost:8080")
+    ok("csp-allow accepts an http origin",
+       "frame-ancestors http://localhost:8080"
+       in (h.get("Content-Security-Policy") or ""),
+       str(h.get("Content-Security-Policy")))
+
+    # 通配与换行必须拒绝，否则等于允许任意源，或把换行写进响应头。
+    for bad in ("*", "https://a.example%0d%0aX-Injected:1",
+                "https://a.example%0a"):
+        st, _, _ = c.get("/embed?frame=csp-allow&allow=" + bad)
+        check(f"csp-allow rejects {bad!r}", st, 400)
+
+    st, h, _ = c.head("/embed?frame=deny")
+    check("HEAD routes like GET", st, 200)
+    check("HEAD carries the frame header", h.get("X-Frame-Options"), "DENY")
+
+    # /embed/echo：服务端收到什么就回显什么，缺失的头为 null。
+    st, _, raw = c.get("/embed/echo")
+    check("echo status", st, 200)
+    echo = json.loads(raw)
+    ok("echo returns null for absent headers",
+       all(v is None for v in echo.values()), str(echo))
+    sent = {"Referer": "https://portal.example.com/player.html",
+            "Origin": "https://portal.example.com",
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Dest": "iframe",
+            "Sec-Fetch-Mode": "navigate",
+            "Cookie": "access=granted"}
+    st, _, raw = c.get("/embed/echo", headers=sent)
+    echo = json.loads(raw)
+    for name, value in sent.items():
+        check(f"echo {name.lower().replace('-', '_')}",
+              echo.get(name.lower().replace("-", "_")), value)
+
+    group("7d. Referer matching: exact / origin / prefix")
+    st, _, pl = c.get("/hls/embed/playlist.m3u8?match=origin")
+    check("embed playlist status", st, 200)
+    segs = [l for l in playlist_lines(pl.decode()) if l.startswith("seg/")]
+    ok("segment URLs carry the match mode",
+       bool(segs) and all("?match=origin" in s for s in segs), str(segs[:2]))
+
+    # 五种 Referer × 三档策略：门户域全过；带路径的只有 origin/prefix 过；
+    # 伪装成后缀的域名三档都必须拒。
+    cases = [
+        ("no referer", {},
+         {"exact": 403, "origin": 403, "prefix": 403}),
+        ("exact value", {"Referer": app.REFERER},
+         {"exact": 200, "origin": 200, "prefix": 200}),
+        ("sub-path", {"Referer": "https://portal.example.com/player.html"},
+         {"exact": 403, "origin": 200, "prefix": 200}),
+        ("other site", {"Referer": "https://evil.example/x"},
+         {"exact": 403, "origin": 403, "prefix": 403}),
+        ("suffix disguise",
+         {"Referer": "https://portal.example.com.evil.example/x"},
+         {"exact": 403, "origin": 403, "prefix": 403}),
+    ]
+    for label, headers, wants in cases:
+        for mode, want in wants.items():
+            st, _, _ = c.get(f"/hls/embed/seg/0.ts?match={mode}",
+                             headers=headers)
+            check(f"{label} / {mode}", st, want)
+
+    st, _, seg = c.get("/hls/embed/seg/0.ts?match=exact",
+                       headers={"Referer": app.REFERER})
+    ok("matched segment is valid TS", ts_sync(seg), f"{len(seg)} bytes")
+
+
 # 9. 限流 / 限速 / 封禁 / 验证码。
 def check_protection(c: Client) -> None:
     group("9. rate limit / throttle / IP ban / captcha")
@@ -2002,6 +2102,7 @@ def main() -> int:
         check_resume_triple(client)
         check_access(client)
         check_guard_master(client)
+        check_embed(client)
         check_protection(client)
         check_source_defects(client)
         check_containers(client)

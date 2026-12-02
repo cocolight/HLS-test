@@ -1,6 +1,6 @@
 # HLS 测试源
 
-一个自包含的 HLS 源站，**故意复现协议里那些麻烦的部分**：48 个场景，覆盖加密、
+一个自包含的 HLS 源站，**故意复现协议里那些麻烦的部分**：49 个场景，覆盖加密、
 密钥分发、访问控制、源端缺陷、容器格式与 HTTP 断点续传行为。
 
 它的用途是测试**客户端/下载器的处理逻辑**，而不是播放。每个场景都有稳定的 URL
@@ -8,7 +8,7 @@
 
 - 零依赖 —— 只用 Python 3.10+ 标准库
 - 不联网，不需要任何外部媒体文件
-- `tests/verify.py` 会自建实例，断言全部 566 项可观测行为
+- `tests/verify.py` 会自建实例，断言全部 608 项可观测行为
 
 English: [README.md](README.md)
 
@@ -55,6 +55,7 @@ python tests/verify.py --base http://127.0.0.1:8080   # 或测一个已在运行
 | 分发     | Event 列表 → 转为 VOD                 | `/hls/live/event.m3u8`                      | 窗口增长到 12 片后追加 `ENDLIST`。                                                                      |
 | 访问控制   | Referer / UA / Cookie 校验          | `/hls/guard/playlist.m3u8?auth=all`         | `?auth=referer\|ua\|cookie\|all`；缺失或错误 → 403。                                                 |
 | 访问控制   | 多码率 master + 请求头校验                | `/hls/guard-master/master.m3u8`             | master 含 360p/720p 两个变体；每个变体的分片 URL 都带 `?auth=all`，需 guard 的三个请求头，否则 403。                    |
+| 访问控制   | iframe 嵌入策略 + Referer 比对          | `/embed?frame=none`                         | 默认不带 frame 头，任何站点可嵌；`?frame=deny\|sameorigin\|csp-self\|csp-allow` 输出对应响应头，`?ref=` 写页面自身的 referrer 策略，`/embed/echo` 回显服务端收到的 `Referer` / `Origin` / `Sec-Fetch-*`；`/hls/embed/` 的分片按 `?match=exact\|origin\|prefix` 比对 Referer。 |
 | 访问控制   | 签名 URL + 时效                       | `/hls/sign/playlist.m3u8?ttl=60`            | HMAC 签名的 `?exp&s`；超时 403（默认 60s，最小 5）。                                                        |
 | 访问控制   | 必须带 Session                       | `/hls/session/playlist.m3u8`                | 先 `GET /hls/session/start`；分片需 `Cookie HLSSESS=` 或 `?session=`，否则 401。                        |
 | 访问控制   | 限速                                | `/hls/ratelimit/playlist.m3u8?n=5`          | 30 秒内超过 `?n` 次分片请求 → 429 + `Retry-After`。                                                     |
@@ -148,10 +149,10 @@ AES 分片可解密性、PTS 时间线、Range 语义、TS 同步对齐、fMP4 b
 不规范列表的形态、带宽限流，以及无副作用的 `/preview/{id}` 预览端点：
 
 ```
-checks: 566   passed: 566   failed: 0
+checks: 608   passed: 608   failed: 0
 ```
 
-`--fast` 会跳过直播滑窗的计时检查（唯一需要 sleep 的部分），报告 564 项。
+`--fast` 会跳过直播滑窗的计时检查（唯一需要 sleep 的部分），报告 606 项。
 
 ## 目录结构
 

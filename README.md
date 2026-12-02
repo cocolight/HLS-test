@@ -1,7 +1,7 @@
 # HLS test source
 
 A self-contained HLS origin server that reproduces the awkward parts of the
-protocol on purpose: 48 scenarios covering encryption, key delivery, access
+protocol on purpose: 49 scenarios covering encryption, key delivery, access
 control, source defects, container formats and HTTP resume behaviour.
 
 It exists to test **client/downloader logic**, not playback. Every scenario has
@@ -10,7 +10,7 @@ at it and its handling of each failure mode verified.
 
 - Zero dependencies — Python 3.10+ standard library only
 - No network access, no external media files
-- `tests/verify.py` asserts all 566 observable behaviours against a self-hosted instance
+- `tests/verify.py` asserts all 608 observable behaviours against a self-hosted instance
 
 中文文档：[README.zh-CN.md](README.zh-CN.md)
 
@@ -59,6 +59,7 @@ side effects**.
 | Delivery | Event playlist -> becomes VOD | `/hls/live/event.m3u8` | Window grows to 12 segments, then appends `ENDLIST`. |
 | Access control | Referer / UA / Cookie checks | `/hls/guard/playlist.m3u8?auth=all` | `?auth=referer\|ua\|cookie\|all`; wrong or missing header -> 403. |
 | Access control | Multivariant master with header checks | `/hls/guard-master/master.m3u8` | 360p/720p master; every variant's segment URL carries `?auth=all` and needs the guard headers (403 otherwise). |
+| Access control | Iframe embed policy + Referer matching | `/embed?frame=none` | No frame header by default, so the page is frameable anywhere; `?frame=deny\|sameorigin\|csp-self\|csp-allow` adds the matching header, `?ref=` sets the page's own referrer policy, `/embed/echo` echoes the `Referer` / `Origin` / `Sec-Fetch-*` the server received. Segments under `/hls/embed/` need a Referer match: `?match=exact\|origin\|prefix`. |
 | Access control | Signed segment URLs with expiry | `/hls/sign/playlist.m3u8?ttl=60` | HMAC-signed `?exp&s`; 403 after TTL (default 60s, min 5). |
 | Access control | Session required | `/hls/session/playlist.m3u8` | `GET /hls/session/start` first; segments need `Cookie HLSSESS=` or `?session=` (401 otherwise). |
 | Access control | Rate limited | `/hls/ratelimit/playlist.m3u8?n=5` | More than `?n` segment fetches per 30s -> 429 + `Retry-After`. |
@@ -163,11 +164,11 @@ malformed-playlist shapes, bandwidth throttling, and the side-effect-free
 `/preview/{id}` endpoint:
 
 ```
-checks: 566   passed: 566   failed: 0
+checks: 608   passed: 608   failed: 0
 ```
 
 `--fast` skips the live-window timing checks (the only ones that sleep) and
-reports 564 checks.
+reports 606 checks.
 
 ## Layout
 

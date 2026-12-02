@@ -11,3 +11,4 @@
 |---|------|------|------|------|----------|
 | 1 | 48 个 HLS 场景与全矩阵断言 | - | done | - | `python tests/verify.py` 退出码 0，输出 566/566 通过 |
 | 2 | AI 协作工程约束落地 | - | done | 1 | `./scripts/check-fast.sh` 与 `python tests/verify.py` 退出码 0；`AGENTS.md` §2 / §8 无待填；`build.yml` 无占位步骤 |
+| 3 | iframe 嵌入策略与 Referer 比对场景 | - | done | 1 | `python tests/verify.py` 退出码 0，输出 608/608 通过；`/embed?frame=` 五个取值分别输出对应的 `X-Frame-Options` / `frame-ancestors`；`/hls/embed/seg/0.ts` 在 `match=exact\|origin\|prefix` 三档下的 200/403 矩阵符合预期，后缀伪装 Referer 三档全 403 |
