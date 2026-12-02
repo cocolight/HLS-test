@@ -26,6 +26,8 @@
 
 `ffmpeg` 是可选的外部工具，不是本项目依赖：缺失时服务器自动使用合成分片，无需分发。
 
+`playwright`（Apache-2.0）是 `tools/frame_check.py` 的可选开发工具，同样不是本项目依赖：本机手动运行，不随分发，`server.py`、`hls_test/` 与 CI 均不引用。
+
 ## 与 LICENSE 的区别
 
 `LICENSE` 是**本项目自身**的许可证（MIT）。本文件记录**本项目所依赖的第三方**许可证，二者不混。

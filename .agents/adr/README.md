@@ -15,3 +15,4 @@
 |------|------|------|
 | [0001](0001-record-architecture-decisions.md) | 采用 ADR 记录架构决策 | 已接受 |
 | [0002](0002-adopt-ai-collaboration-template.md) | 采用 AI 协作模板约束 | 已接受 |
+| [0003](0003-browser-frame-check-as-optional-tool.md) | 浏览器 frame 校验作为可选工具，不进测试与 CI | 已接受 |

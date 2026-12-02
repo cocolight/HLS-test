@@ -251,6 +251,21 @@ def guard_master(base: str, auth: str = "all",
 
 
 # ---------------------------------------------------------------------------
+# 7b. embed (iframe + Referer matching)
+# ---------------------------------------------------------------------------
+
+def embed(base: str, match: str = "exact", n: int = N_SEG) -> str:
+    """分片 URL 带 ?match=，服务端据此选择 Referer 比对策略。
+
+    ``exact`` 整串相等、``origin`` 只比 scheme+host、``prefix`` 路径前缀。
+    ``base`` 仅作接口约定，URI 用相对路径。
+    """
+    if match not in ("exact", "origin", "prefix"):
+        match = "exact"
+    return media_playlist([f"seg/{i}.ts?match={match}" for i in range(n)])
+
+
+# ---------------------------------------------------------------------------
 # 8. signed URLs
 # ---------------------------------------------------------------------------
 

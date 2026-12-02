@@ -232,6 +232,7 @@ ZH_SCENARIOS = {
 
     "guard": ("访问控制", "Referer / UA / Cookie 校验", "?auth=referer|ua|cookie|all。取值：Referer 'https://portal.example.com/'，User-Agent 前缀 'HLSClient/1.0'，Cookie 'access=granted'。"),
     "guard-master": ("访问控制", "多码率 master + Referer / UA / Cookie 校验", "master 含 360p/720p 两个变体；每个变体的分片 URL 都带 ?auth=all，需 Referer 'https://portal.example.com/'、User-Agent 前缀 'HLSClient/1.0'、Cookie 'access=granted'，否则 403。"),
+    "embed": ("访问控制", "iframe 嵌入策略 + Referer 比对模式", "/embed 默认不带 frame 限制头（任何站点可嵌）；?frame=deny|sameorigin|csp-self|csp-allow 输出对应响应头，?ref= 写页面自身的 referrer 策略；/embed/echo 回显服务端收到的 Referer/Origin/Sec-Fetch-*；/hls/embed/ 的分片按 ?match=exact|origin|prefix 比对 Referer，后缀伪装域名三档都拒。"),
     "sign": ("访问控制", "签名 URL + 时效", "HMAC 签名的 ?exp&s 参数；超时 403（默认 60s，最小 5）。"),
     "session": ("访问控制", "必须带 Session", "先 GET /hls/session/start；分片需 Cookie HLSSESS=... 或 ?session=...，否则 401。"),
     "ratelimit": ("访问控制", "限流（429 + Retry-After）", "30 秒内超过 ?n 次分片请求 → 429。"),

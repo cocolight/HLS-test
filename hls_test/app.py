@@ -195,6 +195,15 @@ CATALOG = [
      "360p/720p master; every variant's segment URL carries ?auth=all and "
      f"requires Referer '{REFERER}', User-Agent prefix '{UA_PREFIX}' and "
      f"Cookie '{COOKIE_VALUE}' (403 otherwise)."),
+    ("embed", "Access control", "7",
+     "Iframe embed policy + Referer matching modes",
+     "/embed?frame=none",
+     "Framing is allowed by default (no frame header). "
+     "?frame=deny|sameorigin|csp-self|csp-allow adds the matching header; "
+     "?ref= sets the page's own referrer policy; /embed/echo echoes the "
+     "headers the server received. Segments under /hls/embed/ require a "
+     "Referer match: ?match=exact (full string), origin (scheme+host) or "
+     "prefix (path prefix); suffix-disguised hosts are rejected by all three."),
     ("sign", "Access control", "8", "Signed segment URLs with expiry",
      "/hls/sign/playlist.m3u8?ttl=60",
      "HMAC-signed ?exp&s params; 403 after TTL (default 60s, min 5)."),
@@ -929,6 +938,8 @@ STATEFUL_NOTES = {
                      "示例：GET /hls/key-rotation/key/0.bin"),
     "guard": ("请求头（Referer/UA/Cookie）校验场景，预览不带请求头会 403。"
               "示例：GET /hls/guard/playlist.m3u8?auth=all"),
+    "embed": ("HTML 播放页，不是 m3u8，预览不适用；响应头随 ?frame= 变化。"
+              "示例：GET /embed?frame=deny&ref=origin"),
     "resume-triple": ("一次性 URL + 限时密钥 + 一次性 Range 三重叠加，预览会消耗状态。"
                       "示例：GET /hls/resume-triple/playlist.m3u8"),
     "range-ok": ("Range 行为在分片端点体现，需带 Range 请求分片；预览只给列表。"
@@ -1304,6 +1315,126 @@ def h_guard_master_variant(req: Req, _res: str) -> Resp:
 def h_guard_master_seg(req: Req, i: str) -> Resp:
     """分片鉴权与单码率 guard 完全一致，只换 URL 路径（复用同一 handler）。"""
     return h_guard_seg(req, i)
+
+
+# --- 7b. embed ---- iframe 嵌入策略 + 内嵌上下文的 Referer 对账 ---------------
+#
+# A 页面把 B 页面放进 <iframe> 时有两件事可观测：B 的响应头允不允许被嵌，
+# 以及 B 里发出的子请求带的是 B 自己文档的 Referer（不是顶层页面的）。
+#   /embed?frame=…&ref=…  可嵌入的播放页，响应头与 meta 随参数变化
+#   /embed/echo           回显服务端收到的 Referer/Origin/Sec-Fetch-*
+#   /hls/embed/…?match=…  分片的 Referer 比对策略（exact / origin / prefix）
+
+EMBED_FRAMES = ("none", "deny", "sameorigin", "csp-self", "csp-allow")
+EMBED_REFS = ("no-referrer", "origin", "origin-when-cross-origin",
+              "strict-origin-when-cross-origin")
+EMBED_MATCHES = ("exact", "origin", "prefix")
+# frame-ancestors 只接受明确的源（http/https 均可，本服务自身就是 http）；
+# 通配与换行一律拒，挡头注入，\Z 不让尾换行过关。
+EMBED_ALLOW_RE = re.compile(r"^(https?)://[A-Za-z0-9.-]+(:\d{1,5})?\Z")
+
+
+def _frame_headers(frame: str, allow: str) -> list[tuple[str, str]]:
+    """把 ?frame= 取值翻译成响应头；csp-allow 的 allow 值不合法时 400。"""
+    if frame == "deny":
+        return [("X-Frame-Options", "DENY")]
+    if frame == "sameorigin":
+        return [("X-Frame-Options", "SAMEORIGIN")]
+    if frame == "csp-self":
+        return [("Content-Security-Policy", "frame-ancestors 'self'")]
+    if frame == "csp-allow":
+        origin = allow or ""
+        if not EMBED_ALLOW_RE.match(origin):
+            raise Fail(400, '{"error": "bad allow origin"}\n',
+                       "application/json")
+        return [("Content-Security-Policy", f"frame-ancestors {origin}")]
+    return []
+
+
+def _embed_page(match: str, ref: str) -> str:
+    """最小播放页：无外部依赖，只用 fetch 拉列表并打印，便于在 iframe 里观察。"""
+    return f"""<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="referrer" content="{ref}">
+<title>HLS-test embed</title>
+<style>
+body{{font:14px/1.6 ui-monospace,monospace;margin:24px}}
+pre{{background:#f4f4f4;padding:12px;overflow:auto}}
+</style>
+<p>播放列表：<code>/hls/embed/playlist.m3u8?match={match}</code></p>
+<p id="st">loading…</p>
+<pre id="out"></pre>
+<script>
+fetch('/hls/embed/playlist.m3u8?match={match}')
+  .then(function (r) {{
+    document.getElementById('st').textContent = 'HTTP ' + r.status;
+    return r.text();
+  }})
+  .then(function (t) {{
+    document.getElementById('out').textContent = t;
+  }})
+  .catch(function (e) {{
+    document.getElementById('st').textContent = 'error: ' + e;
+  }});
+</script>
+</html>
+"""
+
+
+def h_embed(req: Req) -> Resp:
+    """可嵌入的播放页；frame 决定响应头，ref 决定页面自身的 referrer 策略。"""
+    frame = req.q("frame", "none")
+    if frame not in EMBED_FRAMES:
+        frame = "none"
+    ref = req.q("ref", "strict-origin-when-cross-origin")
+    if ref not in EMBED_REFS:
+        ref = "strict-origin-when-cross-origin"
+    match = req.q("match", "origin")
+    if match not in EMBED_MATCHES:
+        match = "exact"
+    return Resp(200, _embed_page(match, ref), "text/html; charset=utf-8",
+                headers=_frame_headers(frame, req.q("allow", "")))
+
+
+def h_embed_echo(req: Req) -> Resp:
+    """回显服务端实际收到的头，便于在真实 iframe 里核对 Referer 语义。"""
+    fields = ("Referer", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Dest",
+              "Sec-Fetch-Mode", "Cookie")
+    return json_resp({name.lower().replace("-", "_"): (req.header(name) or None)
+                      for name in fields})
+
+
+def h_embed_playlist(req: Req) -> Resp:
+    match = req.q("match", "exact")
+    if match not in EMBED_MATCHES:
+        match = "exact"
+    return m3u8(playlists.embed(req.base, match=match))
+
+
+def _referer_allows(mode: str, referer: str) -> bool:
+    """三档比对：整串相等 / 只比 scheme+host / 前缀。
+
+    prefix 用带尾斜杠的串做前缀，所以 ``portal.example.com.evil.example``
+    这类后缀伪装天然不匹配。
+    """
+    if not referer:
+        return False
+    if mode == "exact":
+        return referer == REFERER
+    if mode == "prefix":
+        return referer.startswith(REFERER)
+    parts = urllib.parse.urlsplit(referer)
+    return parts.scheme == "https" and parts.netloc == "portal.example.com"
+
+
+def h_embed_seg(req: Req, i: str) -> Resp:
+    match = req.q("match", "exact")
+    if match not in EMBED_MATCHES:
+        match = "exact"
+    if not _referer_allows(match, req.header("Referer")):
+        raise Fail(403, '{"error": "bad Referer"}\n', "application/json")
+    return ts(MEDIA.segment("embed", int(i)))
 
 
 # --- 8. signed URLs ---- HMAC 签名的分片 URL + 时效 --------------------------
@@ -2156,6 +2287,11 @@ _r("GET", r"^/hls/guard/seg/(\d+)\.ts$", h_guard_seg)
 _r("GET", r"^/hls/guard-master/master\.m3u8$", h_guard_master)
 _r("GET", r"^/hls/guard-master/(360p|720p)\.m3u8$", h_guard_master_variant)
 _r("GET", r"^/hls/guard-master/seg/(\d+)\.ts$", h_guard_master_seg)
+# 7b (iframe embed)
+_r("GET", r"^/embed$", h_embed)
+_r("GET", r"^/embed/echo$", h_embed_echo)
+_r("GET", r"^/hls/embed/playlist\.m3u8$", h_embed_playlist)
+_r("GET", r"^/hls/embed/seg/(\d+)\.ts$", h_embed_seg)
 # 8
 _r("GET", r"^/hls/sign/playlist\.m3u8$", h_sign)
 _r("GET", r"^/hls/sign/seg/(\d+)\.ts$", h_sign_seg)

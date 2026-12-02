@@ -12,6 +12,7 @@
 - [5. URL 的各个部分从哪来](#5-url-的各个部分从哪来)
 - [6. i18n：增改页面文案](#6-i18n增改页面文案)
 - [7. 验证框架](#7-验证框架)
+- [7.1 浏览器 frame 校验（可选）](#71-浏览器-frame-校验可选)
 - [8. 媒体生成内部原理](#8-媒体生成内部原理)
 - [9. ffmpeg 路径解析（real 模式）](#9-ffmpeg-路径解析real-模式)
 - [9.1 样例视频（--sample / tools/sample/）](#91-样例视频sample--toolssample)
@@ -284,6 +285,26 @@ python tests/verify.py --base http://127.0.0.1:8080   # 测一个已在运行的
 
 **设计原则：** 只断言下载器能观测到的东西。不要断言私有属性或那些一次合理重构
 就可能变动的精确字节偏移。
+
+### 7.1 浏览器 frame 校验（可选）
+
+`tools/frame_check.py` 回答响应头答不了的问题：`X-Frame-Options` /
+`frame-ancestors` 是不是真的让文档没被提交，`<meta name="referrer">` 是不是真的
+改变了子请求的 `Referer`。
+
+它自建实例，把 `/embed` 放进另一个 host 的页面里（父页 `localhost`、子页
+`127.0.0.1`，同一台服务器即构成跨源）。判定标准是子页面自己的 `fetch` 是否真的
+发出；被拦截的用例还必须同时出现浏览器的拒绝日志。
+
+```bash
+python tools/frame_check.py                    # Playwright 自带的 Chromium
+python tools/frame_check.py --channel msedge   # 系统 Edge
+python tools/frame_check.py --headed --slow 2  # 看着它跑
+```
+
+它**不在** `scripts/check-fast.sh` 与 CI 里，也不是 DoD 条件——核心门禁保持零依赖
+纯 HTTP。理由与实测矩阵见 `adr/0003-browser-frame-check-as-optional-tool.md`。
+需要 Playwright 和浏览器：`pip install playwright && python -m playwright install chromium`。
 
 ---
 
